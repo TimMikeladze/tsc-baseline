@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest'
 import fs from 'fs'
 import path from 'path'
 import { ExecException, exec, spawnSync } from 'child_process'
+import { stripVTControlCharacters } from 'util'
 import { ErrorFormat } from '../src'
 
 /**
@@ -763,6 +764,113 @@ describe('End-to-end tests', () => {
           "
         `)
       })
+    })
+  })
+
+  describe('pretty compiler output', () => {
+    const TSC_PATH = path.resolve(
+      __dirname,
+      '../node_modules/typescript/bin/tsc'
+    )
+    let projectDir: string
+
+    const tsc = (args: string[], env: Record<string, string> = {}) =>
+      spawnSync(process.execPath, [TSC_PATH, ...args], {
+        cwd: projectDir,
+        encoding: 'utf-8',
+        env: { ...process.env, ...env }
+      }).stdout
+
+    beforeAll(() => {
+      projectDir = fs.mkdtempSync(path.join(tempDir, 'project-'))
+      fs.mkdirSync(path.join(projectDir, 'src'))
+      fs.writeFileSync(
+        path.join(projectDir, 'tsconfig.json'),
+        JSON.stringify({
+          compilerOptions: { strict: true, noEmit: true },
+          include: ['src']
+        })
+      )
+      fs.writeFileSync(
+        path.join(projectDir, 'src/a.ts'),
+        'const fn: (a: string) => void = (a: number) => {}\nexport {}\n'
+      )
+      fs.writeFileSync(
+        path.join(projectDir, '.tsc-baseline-input.txt'),
+        tsc(['--pretty', 'false'])
+      )
+    })
+
+    const saveFromPlain = async () => {
+      const save = await cli(
+        'save',
+        fs.readFileSync(
+          path.join(projectDir, '.tsc-baseline-input.txt'),
+          'utf-8'
+        ),
+        projectDir
+      )
+      expect(save.code).toBe(0)
+    }
+
+    it.each([
+      ['--pretty true', ['--pretty', 'true'], {}],
+      ['FORCE_COLOR=1', [], { FORCE_COLOR: '1' }]
+    ])(
+      'matches a baseline saved from plain output (%s)',
+      async (_name, args, env) => {
+        await saveFromPlain()
+        const output = tsc(args, env)
+        expect(stripVTControlCharacters(output)).toContain(' - error TS2322: ')
+
+        const check = await cli('check', output, projectDir)
+        expect(check.code).toBe(0)
+        expect(check.stderr).toContain(
+          '0 new errors found. 1 error already in baseline.'
+        )
+      }
+    )
+
+    it('fails on a new error', async () => {
+      await saveFromPlain()
+      const file = path.join(projectDir, 'src/b.ts')
+      fs.writeFileSync(file, 'const b: number = "x"\nexport {}\n')
+      try {
+        const check = await cli('check', tsc(['--pretty', 'true']), projectDir)
+        expect(check.code).toBe(1)
+        expect(check.stderr).toContain('1 new error found.')
+      } finally {
+        fs.rmSync(file)
+      }
+    })
+  })
+
+  describe('compiler output that cannot be read', () => {
+    it('fails check instead of reporting no new errors', async () => {
+      await cli('save', '')
+      const output = await cli(
+        'check',
+        "src/a.ts@1@7 error TS2322: Type 'string' is not assignable to type 'number'.\n"
+      )
+
+      expect(output.code).toBe(1)
+      expect(output.stderr).toContain(
+        'tsc-baseline could not read the compiler output:'
+      )
+      expect(output.stderr).not.toContain('new errors found')
+    })
+
+    it('leaves an existing baseline alone on save', async () => {
+      await cli('save', basicTsErrorOutput)
+      const baseline = fs.readFileSync(getBaselinePath(), 'utf-8')
+
+      const output = await cli('save', basicTsErrorOutput + '\nFound 3 errors.')
+
+      expect(output.code).toBe(1)
+      expect(output.stderr).toContain(
+        'tsc reported 3 errors, but tsc-baseline read 1.'
+      )
+      expect(fs.readFileSync(getBaselinePath(), 'utf-8')).toBe(baseline)
     })
   })
 

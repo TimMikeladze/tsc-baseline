@@ -20,7 +20,7 @@ import {
 } from './util'
 import { resolve } from 'path'
 import { fstatSync, rmSync } from 'fs'
-import { findPositionlessDiagnostics } from './diagnostics'
+import { findPositionlessDiagnostics, findUnreadErrors } from './diagnostics'
 
 const readCompilerOutput = async () => {
   // A terminal or disconnected stdin must never overwrite a baseline.
@@ -37,6 +37,20 @@ const readCompilerOutput = async () => {
   const diagnostics = findPositionlessDiagnostics(output)
   if (diagnostics.length > 0) {
     console.error(diagnostics.join('\n'))
+    process.exitCode = 1
+    return
+  }
+
+  const unread = findUnreadErrors(output)
+  if (unread.length > 0) {
+    console.error(
+      [
+        'tsc-baseline could not read the compiler output:',
+        ...unread,
+        '',
+        'Please open an issue at https://github.com/TimMikeladze/tsc-baseline/issues with the output.'
+      ].join('\n')
+    )
     process.exitCode = 1
     return
   }
