@@ -5,7 +5,8 @@
     "noEmit": true,
     "module": "ESNext",
     "target": "ESNext",
-    "moduleResolution": "Node",
-    "skipLibCheck": true
+    "moduleResolution": "Bundler",
+    "skipLibCheck": true,
+    "types": ["node"]
   }
 }

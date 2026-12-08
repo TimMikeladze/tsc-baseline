@@ -1,0 +1,59 @@
+[96msrc/a.ts[0m:[93m1[0m:[93m7[0m - [91merror[0m[90m TS2322: [0mType 'string' is not assignable to type 'number'.
+
+[7m1[0m const a: number = "x"
+[7m [0m [91m      ~[0m
+
+[96msrc/a.ts[0m:[93m3[0m:[93m28[0m - [91merror[0m[90m TS2322: [0mType 'string' is not assignable to type 'number'.
+
+[7m3[0m const f: Foo = { x: { y: { z: "s" } } }
+[7m [0m [91m                           ~[0m
+
+  [96msrc/a.ts[0m:[93m2[0m:[93m27[0m
+    [7m2[0m interface Foo { x: { y: { z: number } } }
+    [7m [0m [96m                          ~[0m
+    The expected type comes from property 'z' which is declared here on type '{ z: number; }'
+
+[96msrc/a.ts[0m:[93m5[0m:[93m5[0m - [91merror[0m[90m TS2322: [0mType 'number' is not assignable to type 'string'.
+
+[7m5[0m g({ a: 1, b: 2 })
+[7m [0m [91m    ~[0m
+
+  [96msrc/a.ts[0m:[93m4[0m:[93m17[0m
+    [7m4[0m function g(o: { a: string }) {}
+    [7m [0m [96m                ~[0m
+    The expected type comes from property 'a' which is declared here on type '{ a: string; }'
+
+[96msrc/a.ts[0m:[93m6[0m:[93m21[0m - [91merror[0m[90m TS2322: [0mType 'number' is not assignable to type '{ z: number; }'.
+
+[7m6[0m let q: Foo = { x: { y: 1 } }
+[7m [0m [91m                    ~[0m
+
+  [96msrc/a.ts[0m:[93m2[0m:[93m22[0m
+    [7m2[0m interface Foo { x: { y: { z: number } } }
+    [7m [0m [96m                     ~[0m
+    The expected type comes from property 'y' which is declared here on type '{ y: { z: number; }; }'
+
+[96msrc/b.ts[0m:[93m3[0m:[93m6[0m - [91merror[0m[90m TS2345: [0mArgument of type 'boolean' is not assignable to parameter of type 'string'.
+
+[7m3[0m over(true)
+[7m [0m [91m     ~~~~[0m
+
+[96msrc/c.ts[0m:[93m1[0m:[93m7[0m - [91merror[0m[90m TS2322: [0mType '(a: number) => void' is not assignable to type '(a: string) => void'.
+  Types of parameters 'a' and 'a' are incompatible.
+    Type 'string' is not assignable to type 'number'.
+
+[7m1[0m const fn: (a: string) => void = (a: number) => {}
+[7m [0m [91m      ~~[0m
+
+[96msrc/c.ts[0m:[93m4[0m:[93m6[0m - [91merror[0m[90m TS2345: [0mArgument of type 'boolean' is not assignable to parameter of type 'number'.
+
+[7m4[0m over(true as any as boolean, 1)
+[7m [0m [91m     ~~~~~~~~~~~~~~~~~~~~~~[0m
+
+
+Found 7 errors in 3 files.
+
+Errors  Files
+     4  src/a.ts[90m:1[0m
+     1  src/b.ts[90m:3[0m
+     2  src/c.ts[90m:1[0m

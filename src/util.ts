@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync } from 'fs'
 import { isAbsolute, normalize, relative, sep } from 'path'
+import { stripVTControlCharacters } from 'util'
 import objectHash from 'object-hash'
-import { positionedErrorPattern } from './diagnostics'
+import { isCodeFrameLine, matchPositionedError } from './diagnostics'
 
 export const CURRENT_BASELINE_VERSION = 1
 
@@ -179,11 +180,17 @@ export const parseTypeScriptErrors = (
   const errors: SpecificError[] = []
   let currentError: SpecificError | null = null
 
-  for (const line of lines) {
-    const match = line.match(positionedErrorPattern)
+  for (const rawLine of lines) {
+    const line = stripVTControlCharacters(rawLine)
+    const match = isCodeFrameLine(rawLine) ? null : matchPositionedError(line)
 
     if (!match) {
-      if (currentError && /^\s+\S/.test(line)) {
+      // Pretty output follows the message with a blank line, then an indented
+      // code frame and related information. Those are not part of the message,
+      // and plain output never prints them, so stop at the blank line.
+      if (line.trim() === '') {
+        currentError = null
+      } else if (currentError && /^\s+\S/.test(line)) {
         currentError.message += `\n${relativizeMessagePaths(
           line.trimEnd(),
           projectRoot
@@ -192,7 +199,13 @@ export const parseTypeScriptErrors = (
       continue
     }
 
-    const [, reportedFile, lineStr, columnStr, code, message] = match
+    const {
+      file: reportedFile,
+      line: lineStr,
+      column: columnStr,
+      code,
+      message
+    } = match
 
     // Reset first, so that the detail lines of an excluded error are dropped
     // with it rather than appended to the error above

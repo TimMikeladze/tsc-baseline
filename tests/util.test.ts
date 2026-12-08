@@ -22,6 +22,10 @@ import {
   ErrorSummaryMap,
   GitLabErrorFormat
 } from '../src'
+import { findUnreadErrors } from '../src/diagnostics'
+
+const readFixture = (name: string) =>
+  fs.readFileSync(resolve(__dirname, 'fixtures', name), 'utf-8')
 
 describe('Utility Functions', () => {
   let tempDir: string
@@ -169,6 +173,85 @@ info Visit https://yarnpkg.com/en/docs/cli/run for documentation about this comm
       ).toBe(0)
     }
   )
+
+  describe('pretty compiler output', () => {
+    // Both fixtures come from the same project, run through typescript 6.0.3
+    // with --pretty false and --pretty true
+    const plain = readFixture('tsc-plain.txt')
+    const pretty = readFixture('tsc-pretty.txt')
+
+    it('reads the same errors as the plain output', () => {
+      const fromPlain = parseTypeScriptErrors(plain, { ignoreMessages: false })
+      const fromPretty = parseTypeScriptErrors(pretty, {
+        ignoreMessages: false
+      })
+
+      expect(getTotalErrorsCount(fromPretty.errorSummaryMap)).toBe(7)
+      // Equal maps mean equal hashes, so a baseline saved from one form
+      // matches a check run with the other
+      expect(fromPretty.errorSummaryMap).toEqual(fromPlain.errorSummaryMap)
+      expect(fromPretty.specificErrorsMap).toEqual(fromPlain.specificErrorsMap)
+    })
+
+    it('keeps the code frame and related information out of the message', () => {
+      const { specificErrorsMap } = parseTypeScriptErrors(pretty, {
+        ignoreMessages: false
+      })
+
+      expect(specificErrorsMap.get('src/c.ts')?.[0].message).toBe(
+        `Type '(a: number) => void' is not assignable to type '(a: string) => void'.
+  Types of parameters 'a' and 'a' are incompatible.
+    Type 'string' is not assignable to type 'number'.`
+      )
+      expect(specificErrorsMap.get('src/a.ts')?.[1].message).toBe(
+        "Type 'string' is not assignable to type 'number'."
+      )
+    })
+  })
+
+  describe('findUnreadErrors', () => {
+    it('accepts plain and pretty output', () => {
+      expect(findUnreadErrors(readFixture('tsc-plain.txt'))).toEqual([])
+      expect(findUnreadErrors(readFixture('tsc-pretty.txt'))).toEqual([])
+    })
+
+    it('reports an error line in a format it cannot read', () => {
+      expect(
+        findUnreadErrors(
+          "src/a.ts@1@7 error TS2322: Type 'string' is not assignable to type 'number'."
+        )
+      ).toEqual([
+        "Unrecognized error line: src/a.ts@1@7 error TS2322: Type 'string' is not assignable to type 'number'."
+      ])
+    })
+
+    it('reports a summary count that does not match the errors read', () => {
+      expect(
+        findUnreadErrors(
+          "src/a.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.\n\nFound 2 errors in the same file, starting at: src/a.ts:1"
+        )
+      ).toEqual(['tsc reported 2 errors, but tsc-baseline read 1.'])
+    })
+
+    it('skips error-shaped text inside a code frame', () => {
+      const output = [
+        "\x1b[96msrc/a.ts\x1b[0m:\x1b[93m1\x1b[0m:\x1b[93m7\x1b[0m - \x1b[91merror\x1b[0m\x1b[90m TS2322: \x1b[0mType 'string' is not assignable to type 'number'.",
+        '',
+        "\x1b[7m1\x1b[0m const a: number = 'x(1,1): error TS1005: nope'",
+        '\x1b[7m \x1b[0m \x1b[91m      ~\x1b[0m',
+        '',
+        'Found 1 error in src/a.ts\x1b[90m:1\x1b[0m'
+      ].join('\n')
+
+      expect(findUnreadErrors(output)).toEqual([])
+      expect(
+        getTotalErrorsCount(
+          parseTypeScriptErrors(output, { ignoreMessages: false })
+            .errorSummaryMap
+        )
+      ).toBe(1)
+    })
+  })
 
   describe('isFileExcluded', () => {
     it('excludes everything under a directory pattern', () => {

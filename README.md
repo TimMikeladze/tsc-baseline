@@ -62,6 +62,20 @@ still produce an empty baseline. Shells with `pipefail` can report that failure
 as the pipeline's exit status. They also report nonzero status when `tsc` finds
 errors already in the baseline.
 
+### Pretty output
+
+`tsc` prints pretty, colored output when stdout is a terminal, when you pass
+`--pretty true`, and since TypeScript 6 when `FORCE_COLOR` is set. `concurrently`
+sets `FORCE_COLOR`, so `concurrently npm:lint npm:types` with
+`"types": "tsc | tsc-baseline check"` hands `tsc-baseline` pretty output even though
+it's piped. Both formats are read, and an error hashes the same in either one, so a
+baseline saved from plain output matches a check run on pretty output.
+
+If the input has a line that looks like a TypeScript error but can't be read, or a
+`Found N errors` summary that doesn't match the number of errors read, both `save`
+and `check` print the problem and exit with status 1 without touching the baseline.
+Other lines, such as `npm run` and `yarn` banners, are ignored.
+
 ### Scoping the check to changed files
 
 On a large baseline, a pull request can fail on errors it has nothing to do with: a
